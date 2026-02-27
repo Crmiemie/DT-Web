@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Moodlight · Prototype v0.2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* ============================================================
+     FOCUS-FLUX · PROTOTYPE v0.2
+     Post User-Testing Iteration
+     All A/B/C feedback items implemented.
+     ============================================================ */
+
+  :root {
+    --blue: #4fc3f7;
+    --blue-glow: rgba(79, 195, 247, 0.35);
+    --amber: #ffb347;
+    --amber-glow: rgba(255, 179, 71, 0.35);
+
+    /* [Night Mode] separate token set */
+    --bg: #0d0e12;
+    --bg-night: #080909;
+    --surface: #14161c;
+    --surface-night: #0e0f11;
+    --border: rgba(255,255,255,0.07);
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --accent-current: var(--blue);
+    --glow-current: var(--blue-glow);
+
+    /* [FIX A1] Slow, breath-like transition on all atmospheric elements */
+    --transition-atmo: 2s cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-ui:   0.6s ease;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'DM Mono', monospace;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+    transition: background var(--transition-ui);
+  }
+
+  body.night-mode {
+    --bg: var(--bg-night);
+    --surface: var(--surface-night);
+  }
+
+  /* ✅ FIX A1: Slow atmospheric transitions (2s ease) */
+  #led-strip {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, var(--blue), var(--amber));
+    background-size: 200% 100%;
+    z-index: 100;
+    transition: background-position var(--transition-atmo),
+                box-shadow var(--transition-atmo),
+                filter 0.5s ease;
+    box-shadow: 0 0 20px 4px var(--blue-glow);
+  }
+
+  /* [Night Mode] Dimmer LED strip */
+  body.night-mode #led-strip { filter: brightness(0.55); }
+
+  #room-glow {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    z-index: 0;
+    /* ✅ FIX A1: Extended to 2s */
+    transition: background var(--transition-atmo);
+    background: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(79,195,247,0.08) 0%, transparent 70%);
+  }
+
+  body.night-mode #room-glow { opacity: 0.5; }
+
+  #led-screen {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    z-index: 0;
+    transition: background var(--transition-atmo);
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 60px 24px 80px;
+    /* ✅ FIX B2: Minimal mode hides via class */
+    transition: all 0.4s ease;
+  }
+
+  /* ✅ FIX B2: Minimal mode - double-click to toggle */
+  body.minimal-mode .grid > .card:not(.card-focus):not(.card-slider) {
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.97);
+    max-height: 0;
+    padding: 0;
+    margin: 0;
+    border: none;
+    overflow: hidden;
+  }
+
+  body.minimal-mode .grid {
+    grid-template-columns: 1fr;
+  }
+
+  body.minimal-mode .minimal-hint { display: none; }
+  body.minimal-mode .minimal-exit { display: flex !important; }
+
+  /* Header */
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 2rem;
+    letter-spacing: -0.03em;
+    color: var(--text);
+  }
+  .logo span { color: var(--accent-current); transition: color var(--transition-ui); }
+
+  .version-badge {
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #fff;
+    background: rgba(79, 195, 247, 0.2);
+    border: 1px solid rgba(79, 195, 247, 0.35);
+    padding: 3px 10px;
+    border-radius: 3px;
+  }
+
+  /* Top-right controls cluster */
+  .controls-cluster {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* ✅ FIX A·NM: Night Mode toggle */
+  .toggle-btn {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .toggle-btn:hover { border-color: var(--accent-current); color: var(--text); }
+  .toggle-btn.active { background: rgba(255,255,255,0.05); color: var(--text); border-color: rgba(255,255,255,0.2); }
+
+  .subtitle {
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-bottom: 8px;
+    letter-spacing: 0.05em;
+  }
+
+  /* Minimal mode hint strip */
+  .minimal-hint {
+    font-size: 0.6rem;
+    color: var(--muted);
+    opacity: 0.5;
+    letter-spacing: 0.12em;
+    margin-bottom: 32px;
+    text-align: center;
+    cursor: default;
+    user-select: none;
+  }
+
+  .minimal-exit {
+    display: none;
+    font-size: 0.65rem;
+    color: var(--accent-current);
+    letter-spacing: 0.1em;
+    margin-bottom: 24px;
+    cursor: pointer;
+    text-align: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  /* Grid */
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color var(--transition-ui), box-shadow var(--transition-ui),
+                background 0.4s, opacity 0.4s, transform 0.4s, max-height 0.4s, padding 0.4s;
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 16px;
+    opacity: 0;
+    transition: opacity 0.6s;
+    background: radial-gradient(circle at 50% 0%, var(--glow-current), transparent 70%);
+    pointer-events: none;
+  }
+  .card:hover::before { opacity: 1; }
+
+  .card-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 20px;
+  }
+
+  .card-slider {
+    grid-column: 1 / -1;
+    background: #0f1116;
+    border-color: var(--border);
+  }
+
+  .status-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 2px;
+  }
+
+  .status-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 100px;
+    border: 1px solid;
+    transition: all var(--transition-ui);
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    transition: background var(--transition-ui);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  /* Slider */
+  .slider-track-container { position: relative; padding: 14px 0; }
+
+  .slider-labels {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 16px;
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .label-blue  { color: var(--blue); }
+  .label-amber { color: var(--amber); }
+
+  .slider-icons {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  .slider-icon {
+    font-size: 1.4rem;
+    opacity: 0.9;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 3px;
+    outline: none;
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    cursor: pointer;
+    box-shadow: 0 0 0 3px rgba(255,255,255,0.1), 0 4px 16px rgba(0,0,0,0.4);
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+
+  input[type=range]::-webkit-slider-thumb:hover {
+    transform: scale(1.15);
+    box-shadow: 0 0 0 6px rgba(255,255,255,0.12), 0 6px 20px rgba(0,0,0,0.5);
+  }
+
+  /* ✅ FIX A3: Confirmation pending state on slider */
+  .slider-confirm-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+    height: 20px;
+  }
+
+  .confirm-bar {
+    flex: 1;
+    height: 2px;
+    background: var(--border);
+    border-radius: 1px;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .confirm-bar.visible { opacity: 1; }
+
+  .confirm-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 1px;
+    transition: width 2s linear, background 0.5s;
+  }
+
+  .confirm-label {
+    font-size: 0.58rem;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    opacity: 0;
+    transition: opacity 0.2s;
+    white-space: nowrap;
+  }
+
+  .confirm-label.visible { opacity: 1; }
+
+  /* LED bar */
+  .led-bar {
+    height: 15px;
+    border-radius: 6px;
+    margin-top: 12px;
+    position: relative;
+    overflow: hidden;
+    /* ✅ FIX A1: Slow transition on LED bar */
+    transition: background var(--transition-atmo), box-shadow var(--transition-atmo);
+  }
+
+  .led-bar::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.3) 50%, transparent 100%);
+    background-size: 200% 100%;
+    animation: sheen 3s ease-in-out infinite;
+  }
+
+  @keyframes sheen {
+    0%   { background-position: -200% 0; }
+    100% { background-position:  200% 0; }
+  }
+
+  /* ✅ FIX A2: Breathing animation in deep focus mode */
+  .led-bar.breathing {
+    animation: breathe 4s ease-in-out infinite;
+  }
+
+  @keyframes breathe {
+    0%, 100% { opacity: 1.0; box-shadow: var(--breathe-shadow-max); }
+    50%       { opacity: 0.75; box-shadow: var(--breathe-shadow-min); }
+  }
+
+  /* Metrics */
+  .metric-value {
+    font-family: 'Syne', sans-serif;
+    font-size: 3rem;
+    font-weight: 700;
+    line-height: 1;
+    margin-bottom: 4px;
+    transition: color var(--transition-ui);
+  }
+
+  .metric-unit {
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 20px;
+  }
+
+  .bar-graph {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    height: 40px;
+  }
+
+  .bar {
+    flex: 1;
+    border-radius: 2px 2px 0 0;
+    transition: height 0.5s ease, background 0.6s;
+    min-height: 4px;
+  }
+
+  .noise-bars {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 32px;
+    margin-top: 8px;
+  }
+
+  .noise-bar {
+    width: 10px;
+    border-radius: 5px;
+    transition: height 0.15s ease, background 0.6s;
+  }
+
+  /* Focus card */
+  .card-focus {
+    grid-column: 1 / -1;
+    background: #0f1116;
+  }
+
+  .timer-display {
+    font-family: 'Syne', sans-serif;
+    font-size: 4rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    margin: 16px 0;
+    transition: color var(--transition-ui);
+  }
+
+  /* ✅ FIX B1: Timer turns red softly instead of hard pop-in */
+  .timer-display.break-due { color: #ff6b6b !important; animation: timerPulse 1.5s ease-in-out infinite; }
+
+  @keyframes timerPulse {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.65; }
+  }
+
+  .timer-controls {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .btn {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 10px 20px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn:hover {
+    border-color: var(--accent-current);
+    color: var(--accent-current);
+    background: rgba(255,255,255,0.02);
+  }
+
+  .btn-primary {
+    background: var(--accent-current);
+    border-color: transparent;
+    color: #000;
+    font-weight: 500;
+    transition: all 0.4s, background var(--transition-atmo);
+  }
+
+  .btn-primary:hover { filter: brightness(1.15); color: #000; }
+
+  /* ✅ FIX B1: Soft edge flash instead of hard banner */
+  .card-focus {
+    transition: box-shadow 0.8s ease;
+  }
+
+  .card-focus.break-flash {
+    box-shadow: 0 0 0 2px rgba(255, 107, 107, 0.6), 0 0 40px rgba(255, 107, 107, 0.2);
+    animation: edgeFlash 2s ease-in-out infinite;
+  }
+
+  @keyframes edgeFlash {
+    0%, 100% { box-shadow: 0 0 0 2px rgba(255,107,107,0.6), 0 0 40px rgba(255,107,107,0.2); }
+    50%       { box-shadow: 0 0 0 1px rgba(255,107,107,0.2), 0 0 20px rgba(255,107,107,0.05); }
+  }
+
+  /* Break message — inline, not banner */
+  .break-inline {
+    font-size: 0.68rem;
+    color: #ff6b6b;
+    letter-spacing: 0.08em;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    animation: fadeIn 0.5s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateX(-6px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  .progress-ring-container {
+    position: relative;
+    width: 64px;
+    height: 64px;
+    flex-shrink: 0;
+  }
+
+  .progress-ring { transform: rotate(-90deg); }
+  .progress-ring-bg  { fill: none; stroke: var(--border); stroke-width: 4; }
+
+  .progress-ring-fill {
+    fill: none;
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-dasharray: 175.93;
+    stroke-dashoffset: 175.93;
+    transition: stroke-dashoffset 1s linear, stroke var(--transition-ui);
+  }
+
+  .progress-ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.6rem;
+    color: var(--muted);
+  }
+
+  .timer-row {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .divider { height: 1px; background: var(--border); margin: 12px 0; }
+
+  .session-log {
+    margin-top: 8px;
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+    line-height: 1.8;
+  }
+
+  .log-entry { display: flex; justify-content: space-between; }
+  .log-entry span:last-child { color: var(--text); opacity: 0.6; }
+
+  .mode-label {
+    text-align: center;
+    margin-top: 10px;
+    font-family: 'Syne', sans-serif;
+    font-size: 1.1rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    /* ✅ FIX A1: Slow color transition */
+    transition: color var(--transition-atmo);
+    opacity: 0.9;
+  }
+
+  .mode-desc {
+    text-align: center;
+    font-size: 0.68rem;
+    color: var(--muted);
+    margin-top: 4px;
+    letter-spacing: 0.08em;
+  }
+
+  .aqi-gauge {
+    position: relative;
+    height: 8px;
+    background: linear-gradient(90deg, #4f57f7, #09a211, #dbb744, #912422);
+    border-radius: 4px;
+    margin: 16px 0 8px;
+    overflow: visible;
+  }
+
+  .aqi-needle {
+    position: absolute;
+    top: -4px;
+    width: 3px;
+    height: 16px;
+    background: #fff;
+    border-radius: 2px;
+    box-shadow: 0 0 8px rgba(0,0,0,0.5);
+    transform: translateX(-50%);
+    transition: left 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .aqi-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+  }
+
+  /* ✅ FIX C1: Report button */
+  .report-btn {
+    position: fixed;
+    bottom: 28px;
+    right: 28px;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    transition: all 0.2s;
+    z-index: 200;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+
+  .report-btn:hover { border-color: var(--accent-current); color: var(--text); transform: scale(1.08); }
+
+  /* Report modal */
+  .report-modal {
+    display: none;
+    position: fixed;
+    bottom: 84px;
+    right: 28px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    width: 260px;
+    z-index: 300;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.5);
+    animation: slideUp 0.25s ease;
+  }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .report-modal.open { display: block; }
+
+  .report-modal-title {
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 14px;
+  }
+
+  .report-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .report-option {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
+    padding: 9px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .report-option:hover {
+    background: rgba(255,255,255,0.04);
+    border-color: rgba(255,255,255,0.15);
+  }
+
+  .report-option .option-icon { font-size: 0.9rem; }
+
+  .report-confirm {
+    display: none;
+    text-align: center;
+    padding: 10px 0;
+    font-size: 0.68rem;
+    color: #66bb6a;
+    letter-spacing: 0.06em;
+  }
+
+  /* Changelog pill */
+  .changelog-bar {
+    background: rgba(79, 195, 247, 0.06);
+    border: 1px solid rgba(79, 195, 247, 0.18);
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-size: 0.62rem;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    margin-bottom: 32px;
+  }
+
+  .changelog-bar strong { color: var(--blue); }
+
+  .changes-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 24px;
+    margin-top: 8px;
+  }
+
+  .change-item {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .change-tag {
+    font-size: 0.55rem;
+    letter-spacing: 0.1em;
+    color: #4fc3f7;
+    background: rgba(79,195,247,0.12);
+    border: 1px solid rgba(79,195,247,0.25);
+    padding: 1px 5px;
+    border-radius: 2px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+
+<div id="led-strip"></div>
+<div id="room-glow"></div>
+<div id="led-screen"></div>
+
+<!-- ✅ FIX C1: Report button -->
+<button class="report-btn" onclick="toggleReport()" title="Report an issue">📢</button>
+
+<div class="report-modal" id="reportModal">
+  <div class="report-modal-title">Report to Library Staff</div>
+  <div class="report-options" id="reportOptions">
+    <button class="report-option" onclick="sendReport('noise')"><span class="option-icon">🔊</span> Too Noisy Nearby</button>
+    <button class="report-option" onclick="sendReport('smell')"><span class="option-icon">💨</span> Poor Air Quality</button>
+    <button class="report-option" onclick="sendReport('temp')"><span class="option-icon">🌡</span> Uncomfortable Temp</button>
+    <button class="report-option" onclick="sendReport('clean')"><span class="option-icon">🧹</span> Cleaning Needed</button>
+    <button class="report-option" onclick="sendReport('other')"><span class="option-icon">📝</span> Other Issue</button>
+  </div>
+  <div class="report-confirm" id="reportConfirm">✓ Report sent — staff notified</div>
+</div>
+
+<div class="container" id="mainContainer">
+  <div class="header">
+    <div class="logo">Moodlight🌕<span> </span> </div>
+    <div class="version-badge">Prototype v0.2</div>
+    <div class="controls-cluster">
+      <!-- ✅ FIX A·NM: Night mode toggle -->
+      <button class="toggle-btn" id="nightBtn" onclick="toggleNight()">🌙 Night Mode</button>
+      <!-- ✅ FIX B2: Minimal mode toggle -->
+      <button class="toggle-btn" id="minimalBtn" onclick="toggleMinimal()">◻ Minimal</button>
+    </div>
+  </div>
+
+  <div class="subtitle">Powered by Chaoran Yang · Design for Imperial College London Library Experience Improvement</div>
+
+  <!-- What changed -->
+  <div class="changelog-bar">
+    <strong>v0.2 Iteration</strong> — Based on user testing feedback
+    <div class="changes-grid">
+      <div class="change-item"><span class="change-tag">A1</span> Slow 2s atmospheric transitions</div>
+      <div class="change-item"><span class="change-tag">A2</span> Breathing animation in focus mode</div>
+      <div class="change-item"><span class="change-tag">A3</span> 2s delay confirmation on slider</div>
+      <div class="change-item"><span class="change-tag">B1</span> Soft timer flash, no hard banner</div>
+      <div class="change-item"><span class="change-tag">B2</span> Minimal mode (double-click)</div>
+      <div class="change-item"><span class="change-tag">A·NM</span> Night mode toggle</div>
+      <div class="change-item"><span class="change-tag">C1</span> Report button for feedback</div>
+    </div>
+  </div>
+
+  <!-- ✅ FIX B2: Double-click hint -->
+  <div class="minimal-hint">Double-click anywhere to enter minimal mode &nbsp;·&nbsp; hides environmental data</div>
+  <div class="minimal-exit" id="minimalExit" onclick="toggleMinimal()">
+    <span>◻ EXIT MINIMAL MODE</span>
+  </div>
+
+  <div class="grid">
+
+    <!-- Slider Card -->
+    <div class="card card-slider" id="sliderCard">
+      <div class="status-row">
+        <div class="card-label">Status Slider · Mood Visualization</div>
+        <div class="status-badge" id="statusBadge">
+          <div class="status-dot" id="statusDot"></div>
+          <span id="statusText">DEEP FOCUS</span>
+        </div>
+      </div>
+
+      <div class="slider-track-container">
+        <div class="slider-labels">
+          <span class="label-blue">❄ Blue · Deep Focus</span>
+          <span class="label-amber">Amber · Open to Chat ☀</span>
+        </div>
+        <div class="slider-icons">
+          <span class="slider-icon" id="iconLeft">🧊</span>
+          <span class="slider-icon" id="iconRight" style="opacity:0.3">🌅</span>
+        </div>
+        <!-- ✅ FIX A3: Slider with debounce -->
+        <input type="range" id="moodSlider" min="0" max="100" value="0">
+
+        <!-- ✅ FIX A3: Confirmation loading bar -->
+        <div class="slider-confirm-row">
+          <div class="confirm-bar" id="confirmBar">
+            <div class="confirm-fill" id="confirmFill"></div>
+          </div>
+          <div class="confirm-label" id="confirmLabel">Confirming...</div>
+        </div>
+
+        <div class="led-bar" id="ledBar"></div>
+      </div>
+
+      <div class="mode-label" id="modeLabel">DEEP FOCUS — DO NOT DISTURB</div>
+      <div class="mode-desc" id="modeDesc">Blue light signals concentration. Please respect this space.</div>
+    </div>
+
+    <!-- Temperature -->
+    <div class="card" id="tempCard">
+      <div class="card-label">Environmental · Temperature</div>
+      <div class="metric-value" id="tempValue">22.4</div>
+      <div class="metric-unit">°C · Celsius</div>
+      <div class="bar-graph" id="tempGraph"></div>
+      <div class="divider"></div>
+      <div style="font-size:0.65rem; color:var(--muted)">
+        Optimal range: <span style="color:var(--text)">18–24°C</span>
+      </div>
+    </div>
+
+    <!-- Noise -->
+    <div class="card" id="noiseCard">
+      <div class="card-label">Environmental · Ambient Noise</div>
+      <div class="metric-value" id="noiseValue">34</div>
+      <div class="metric-unit">dB · Decibels</div>
+      <div class="noise-bars" id="noiseBars"></div>
+      <div class="divider"></div>
+      <div style="font-size:0.65rem; color:var(--muted)">
+        Library target: <span id="noiseStatus" style="color:#66bb6a">Quiet ✓</span>
+      </div>
+    </div>
+
+    <!-- AQI -->
+    <div class="card">
+      <div class="card-label">Environmental · Air Quality Index</div>
+      <div class="metric-value" id="aqiValue">42</div>
+      <div class="metric-unit">AQI · Good</div>
+      <div class="aqi-gauge">
+        <div class="aqi-needle" id="aqiNeedle" style="left:15%"></div>
+      </div>
+      <div class="aqi-labels">
+        <span>Good</span><span>Moderate</span><span>Poor</span>
+      </div>
+    </div>
+
+    <!-- CO2 -->
+    <div class="card">
+      <div class="card-label">Environmental · CO₂ Level</div>
+      <div class="metric-value" id="co2Value">612</div>
+      <div class="metric-unit">ppm · Parts Per Million</div>
+      <div class="bar-graph" id="co2Graph"></div>
+      <div class="divider"></div>
+      <div style="font-size:0.65rem; color:var(--muted)">
+        Alert threshold: <span style="color:var(--text)">1000 ppm</span>
+      </div>
+    </div>
+
+    <!-- Focus Timer -->
+    <div class="card card-focus" id="focusCard">
+      <div class="card-label">Focus Recorder · Session Timer</div>
+      <div class="timer-row">
+        <div>
+          <div class="timer-display" id="timerDisplay">00:00:00</div>
+          <div style="font-size:0.65rem; color:var(--muted);">Session started at <span id="sessionStart">—</span></div>
+          <!-- ✅ FIX B1: Inline soft break message -->
+          <div class="break-inline" id="breakInline">
+            <span>☕</span><span>Time for a break — you've earned it.</span>
+          </div>
+        </div>
+        <div class="progress-ring-container">
+          <svg class="progress-ring" width="64" height="64">
+            <circle class="progress-ring-bg" cx="32" cy="32" r="28"/>
+            <circle class="progress-ring-fill" id="progressFill" cx="32" cy="32" r="28"/>
+          </svg>
+          <div class="progress-ring-center" id="ringLabel">break</div>
+        </div>
+      </div>
+
+      <div class="timer-controls">
+        <button class="btn btn-primary" id="timerBtn" onclick="toggleTimer()">START SESSION</button>
+        <button class="btn" onclick="resetTimer()">RESET</button>
+        <button class="btn" onclick="logBreak()">LOG BREAK</button>
+      </div>
+
+      <div class="divider" style="margin-top:20px"></div>
+      <div class="session-log" id="sessionLog">
+        <div style="color:var(--muted); opacity:0.5; font-size:0.6rem">No session events yet...</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ─── Color interpolation ────────────────────────────────────────────
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function lerpColor(c1, c2, t) {
+  const r = Math.round(lerp(c1[0], c2[0], t));
+  const g = Math.round(lerp(c1[1], c2[1], t));
+  const b = Math.round(lerp(c1[2], c2[2], t));
+  return [r, g, b];
+}
+
+const COLD_BLUE  = [79, 195, 247];
+const WARM_AMBER = [255, 179, 71];
+
+function toRgb(arr)     { return `rgb(${arr[0]},${arr[1]},${arr[2]})`; }
+function toRgba(arr, a) { return `rgba(${arr[0]},${arr[1]},${arr[2]},${a})`; }
+
+// ─── Element refs ───────────────────────────────────────────────────
+const slider       = document.getElementById('moodSlider');
+const ledBar       = document.getElementById('ledBar');
+const ledStrip     = document.getElementById('led-strip');
+const roomGlow     = document.getElementById('room-glow');
+const ledScreen    = document.getElementById('led-screen');
+const statusBadge  = document.getElementById('statusBadge');
+const statusDot    = document.getElementById('statusDot');
+const statusText   = document.getElementById('statusText');
+const modeLabel    = document.getElementById('modeLabel');
+const modeDesc     = document.getElementById('modeDesc');
+const iconLeft     = document.getElementById('iconLeft');
+const iconRight    = document.getElementById('iconRight');
+const progressFill = document.getElementById('progressFill');
+const confirmBar   = document.getElementById('confirmBar');
+const confirmFill  = document.getElementById('confirmFill');
+const confirmLabel = document.getElementById('confirmLabel');
+
+// ─── FIX A3: Slider debounce with 2s confirmation ──────────────────
+let sliderDebounceTimer = null;
+let pendingSliderValue  = null;
+let confirmedSliderValue= 0;
+let isConfirming        = false;
+let confirmAnim         = null;
+
+function applySliderValue(t) {
+  confirmedSliderValue = t;
+  const color    = lerpColor(COLD_BLUE, WARM_AMBER, t);
+  const colorStr = toRgb(color);
+  const glowStr  = toRgba(color, 0.4);
+  const lightGlow= toRgba(color, 0.08);
+  const veryLight= toRgba(color, 0.04);
+
+  // FIX A1: These have 2s CSS transition set
+  ledBar.style.background  = `linear-gradient(90deg, ${toRgb(COLD_BLUE)}, ${colorStr} ${t*100}%, rgba(255,255,255,0.05))`;
+  ledBar.style.boxShadow   = `0 0 20px 4px ${toRgba(color, 0.5)}`;
+  ledStrip.style.backgroundPosition = `${t*100}% 0`;
+  ledStrip.style.boxShadow = `0 0 24px 6px ${glowStr}`;
+  roomGlow.style.background= `radial-gradient(ellipse 80% 50% at 50% -10%, ${lightGlow} 0%, transparent 70%)`;
+  ledScreen.style.background=`radial-gradient(ellipse 60% 40% at 50% 0%, ${veryLight} 0%, transparent 60%)`;
+
+  document.documentElement.style.setProperty('--accent-current', colorStr);
+  document.documentElement.style.setProperty('--glow-current',   glowStr);
+
+  iconLeft.style.opacity    = 1 - t * 0.7;
+  iconRight.style.opacity   = 0.3 + t * 0.7;
+  iconLeft.style.transform  = `scale(${1 - t * 0.2})`;
+  iconRight.style.transform = `scale(${0.8 + t * 0.2})`;
+
+  statusBadge.style.borderColor = colorStr;
+  statusBadge.style.color       = colorStr;
+  statusDot.style.background    = colorStr;
+  progressFill.style.stroke     = colorStr;
+
+  // FIX A2: breathing only in deep focus mode
+  if (t < 0.3) {
+    ledBar.classList.add('breathing');
+    document.documentElement.style.setProperty('--breathe-shadow-max', `0 0 28px 8px ${toRgba(color, 0.65)}`);
+    document.documentElement.style.setProperty('--breathe-shadow-min', `0 0 12px 2px ${toRgba(color, 0.25)}`);
+    statusText.textContent = 'DEEP FOCUS';
+    modeLabel.textContent  = 'DEEP FOCUS — DO NOT DISTURB';
+    modeDesc.textContent   = 'Blue light signals concentration. Please respect this space.';
+  } else {
+    ledBar.classList.remove('breathing');
+    if (t < 0.7) {
+      statusText.textContent = 'TRANSITIONING';
+      modeLabel.textContent  = 'FLEXIBLE — CHECK IN WELCOME';
+      modeDesc.textContent   = 'Open to brief interactions. Knock before interrupting.';
+    } else {
+      statusText.textContent = 'OPEN TO CHAT';
+      modeLabel.textContent  = 'OPEN — HAPPY TO COLLABORATE';
+      modeDesc.textContent   = 'Warm light signals availability. Feel free to approach!';
+    }
+  }
+  modeLabel.style.color = colorStr;
+}
+
+function startConfirmation(targetT) {
+  // Reset any running confirmation
+  if (confirmAnim) clearInterval(confirmAnim);
+  confirmFill.style.transition = 'none';
+  confirmFill.style.width = '0%';
+  confirmBar.classList.add('visible');
+  confirmLabel.classList.add('visible');
+
+  const color = lerpColor(COLD_BLUE, WARM_AMBER, targetT);
+  confirmFill.style.background = toRgb(color);
+
+  // Animate fill over 2s
+  let pct = 0;
+  confirmAnim = setInterval(() => {
+    pct += 2; // 50 steps over 100ms intervals = ~2s... but we use requestAnimationFrame below
+    confirmFill.style.width = pct + '%';
+    if (pct >= 100) clearInterval(confirmAnim);
+  }, 40); // 40ms × 50 = 2000ms
+
+  // Actually apply after 2s
+  clearTimeout(sliderDebounceTimer);
+  sliderDebounceTimer = setTimeout(() => {
+    applySliderValue(targetT);
+    confirmBar.classList.remove('visible');
+    confirmLabel.classList.remove('visible');
+    confirmFill.style.width = '0%';
+    isConfirming = false;
+  }, 2000);
+}
+
+slider.addEventListener('input', () => {
+  const t = slider.value / 100;
+  pendingSliderValue = t;
+  isConfirming = true;
+  startConfirmation(t);
+});
+
+// Initialise without delay
+applySliderValue(0);
+
+// ─── FIX A·NM: Night Mode ───────────────────────────────────────────
+let nightMode = false;
+
+function toggleNight() {
+  nightMode = !nightMode;
+  document.body.classList.toggle('night-mode', nightMode);
+  const btn = document.getElementById('nightBtn');
+  btn.textContent = nightMode ? '☀ Day Mode' : '🌙 Night Mode';
+  btn.classList.toggle('active', nightMode);
+  addLog(nightMode ? '🌙 Night mode on' : '☀ Day mode on');
+}
+
+// ─── FIX B2: Minimal mode — double-click ───────────────────────────
+let minimalMode = false;
+
+function toggleMinimal() {
+  minimalMode = !minimalMode;
+  document.body.classList.toggle('minimal-mode', minimalMode);
+  const btn = document.getElementById('minimalBtn');
+  btn.textContent = minimalMode ? '◻ Full View' : '◻ Minimal';
+  btn.classList.toggle('active', minimalMode);
+}
+
+document.addEventListener('dblclick', (e) => {
+  // Don't trigger on interactive elements
+  if (e.target.closest('input, button, .report-modal, .report-btn')) return;
+  toggleMinimal();
+});
+
+// ─── FIX C1: Report modal ───────────────────────────────────────────
+let reportOpen = false;
+
+function toggleReport() {
+  reportOpen = !reportOpen;
+  document.getElementById('reportModal').classList.toggle('open', reportOpen);
+  if (reportOpen) {
+    document.getElementById('reportOptions').style.display = 'flex';
+    document.getElementById('reportConfirm').style.display = 'none';
+  }
+}
+
+function sendReport(type) {
+  const labels = {
+    noise: 'Too Noisy', smell: 'Poor Air Quality',
+    temp:  'Uncomfortable Temp', clean: 'Cleaning Needed', other: 'Other Issue'
+  };
+  document.getElementById('reportOptions').style.display = 'none';
+  document.getElementById('reportConfirm').style.display = 'block';
+  addLog(`📢 Reported: ${labels[type]}`);
+  setTimeout(() => {
+    reportOpen = false;
+    document.getElementById('reportModal').classList.remove('open');
+  }, 2200);
+}
+
+// Close report modal on outside click
+document.addEventListener('click', (e) => {
+  if (reportOpen && !e.target.closest('.report-modal') && !e.target.closest('.report-btn')) {
+    reportOpen = false;
+    document.getElementById('reportModal').classList.remove('open');
+  }
+});
+
+// ─── Sensor simulation ──────────────────────────────────────────────
+let tempHistory = [], co2History = [];
+
+function randomWalk(val, min, max, step) {
+  return Math.max(min, Math.min(max, val + (Math.random() - 0.5) * step));
+}
+
+let tempVal = 22.4, noiseVal = 34, aqiVal = 42, co2Val = 612;
+
+function buildBars(id, count) {
+  const el = document.getElementById(id);
+  el.innerHTML = '';
+  for (let i = 0; i < count; i++) {
+    const b = document.createElement('div');
+    b.className = 'bar';
+    el.appendChild(b);
+  }
+}
+buildBars('tempGraph', 20);
+buildBars('co2Graph', 20);
+
+function buildNoiseBars() {
+  const el = document.getElementById('noiseBars');
+  el.innerHTML = '';
+  for (let i = 0; i < 30; i++) {
+    const b = document.createElement('div');
+    b.className = 'noise-bar';
+    el.appendChild(b);
+  }
+}
+buildNoiseBars();
+
+function updateSensors() {
+  const t       = confirmedSliderValue;
+  const color   = lerpColor(COLD_BLUE, WARM_AMBER, t);
+  const colorStr= toRgb(color);
+
+  tempVal = randomWalk(tempVal, 18, 28, 0.15);
+  document.getElementById('tempValue').textContent = tempVal.toFixed(1);
+  tempHistory.push(tempVal);
+  if (tempHistory.length > 20) tempHistory.shift();
+  const tempBars= document.querySelectorAll('#tempGraph .bar');
+  const fullTemp= [...Array(20 - tempHistory.length).fill(18), ...tempHistory];
+  tempBars.forEach((b, i) => {
+    b.style.height     = ((fullTemp[i] - 18) / 10 * 40) + 'px';
+    b.style.background = i === 19 ? colorStr : toRgba(color, 0.3 + i * 0.02);
+  });
+
+  noiseVal = randomWalk(noiseVal, 20, 65, 3);
+  document.getElementById('noiseValue').textContent = Math.round(noiseVal);
+  const ns = document.getElementById('noiseStatus');
+  if (noiseVal < 40)      { ns.textContent = 'Quiet ✓';    ns.style.color = '#66bb6a'; }
+  else if (noiseVal < 55) { ns.textContent = 'Moderate ⚠'; ns.style.color = '#ffd54f'; }
+  else                    { ns.textContent = 'Loud ✗';      ns.style.color = '#ff7043'; }
+
+  const noiseBarsEls = document.querySelectorAll('.noise-bar');
+  noiseBarsEls.forEach((b, i) => {
+    const active = i < Math.round((noiseVal - 20) / 45 * 30);
+    b.style.height = (8 + Math.random() * (active ? 24 : 4)) + 'px';
+    b.style.background = active
+      ? (noiseVal < 40 ? toRgb(COLD_BLUE) : noiseVal < 55 ? '#ffd54f' : '#ff7043')
+      : 'rgba(255,255,255,0.08)';
+  });
+
+  aqiVal = randomWalk(aqiVal, 10, 120, 2);
+  document.getElementById('aqiValue').textContent = Math.round(aqiVal);
+  document.getElementById('aqiNeedle').style.left = (Math.min(aqiVal, 120) / 120 * 90 + 5) + '%';
+
+  co2Val = randomWalk(co2Val, 400, 950, 8);
+  document.getElementById('co2Value').textContent = Math.round(co2Val);
+  co2History.push(co2Val);
+  if (co2History.length > 20) co2History.shift();
+  const co2Bars = document.querySelectorAll('#co2Graph .bar');
+  const fullCo2 = [...Array(20 - co2History.length).fill(400), ...co2History];
+  co2Bars.forEach((b, i) => {
+    b.style.height     = ((fullCo2[i] - 400) / 600 * 40) + 'px';
+    b.style.background = i === 19 ? (co2Val > 800 ? '#ff7043' : colorStr) : toRgba(color, 0.25 + i * 0.02);
+  });
+}
+
+setInterval(updateSensors, 1200);
+updateSensors();
+
+// ─── Focus timer ────────────────────────────────────────────────────
+let timerInterval   = null;
+let seconds         = 0;
+let running         = false;
+let sessionStartTime= null;
+let logs            = [];
+let breakDue        = false;
+const BREAK_INTERVAL= 25 * 60;
+
+function pad(n) { return String(n).padStart(2, '0'); }
+function formatTime(s) {
+  return `${pad(Math.floor(s/3600))}:${pad(Math.floor((s%3600)/60))}:${pad(s%60)}`;
+}
+
+function updateTimerDisplay() {
+  const timerEl = document.getElementById('timerDisplay');
+  timerEl.textContent = formatTime(seconds);
+
+  const cycle    = seconds % BREAK_INTERVAL;
+  const progress = cycle / BREAK_INTERVAL;
+  progressFill.style.strokeDashoffset = 175.93 * (1 - progress);
+  document.getElementById('ringLabel').textContent = `${Math.ceil((BREAK_INTERVAL - cycle) / 60)}m`;
+
+  // FIX B1: Soft alert — timer turns red + card edge flashes, NO hard banner
+  const focusCard   = document.getElementById('focusCard');
+  const breakInline = document.getElementById('breakInline');
+
+  if (seconds > 0 && seconds % BREAK_INTERVAL === 0 && !breakDue) {
+    breakDue = true;
+    timerEl.classList.add('break-due');
+    focusCard.classList.add('break-flash');
+    breakInline.style.display = 'flex';
+    addLog('⚡ Break reminder');
+  } else if (seconds % BREAK_INTERVAL !== 0) {
+    breakDue = false;
+  }
+}
+
+function toggleTimer() {
+  if (!running) {
+    running = true;
+    if (!sessionStartTime) {
+      sessionStartTime = new Date();
+      document.getElementById('sessionStart').textContent =
+        sessionStartTime.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+      addLog('▶ Session started');
+    }
+    timerInterval = setInterval(() => { seconds++; updateTimerDisplay(); }, 1000);
+    document.getElementById('timerBtn').textContent = 'PAUSE SESSION';
+    document.getElementById('timerBtn').style.opacity = '0.85';
+  } else {
+    running = false;
+    clearInterval(timerInterval);
+    document.getElementById('timerBtn').textContent = 'RESUME SESSION';
+    document.getElementById('timerBtn').style.opacity = '1';
+    addLog(`⏸ Paused at ${formatTime(seconds)}`);
+  }
+}
+
+function resetTimer() {
+  clearInterval(timerInterval);
+  running = false; seconds = 0; sessionStartTime = null; breakDue = false; logs = [];
+  document.getElementById('timerBtn').textContent = 'START SESSION';
+  document.getElementById('timerDisplay').textContent = '00:00:00';
+  document.getElementById('timerDisplay').classList.remove('break-due');
+  document.getElementById('sessionStart').textContent = '—';
+  document.getElementById('breakInline').style.display = 'none';
+  document.getElementById('focusCard').classList.remove('break-flash');
+  progressFill.style.strokeDashoffset = 175.93;
+  document.getElementById('ringLabel').textContent = 'break';
+  document.getElementById('sessionLog').innerHTML =
+    '<div style="color:var(--muted); opacity:0.5; font-size:0.6rem">No session events yet...</div>';
+}
+
+function logBreak() {
+  document.getElementById('breakInline').style.display = 'none';
+  document.getElementById('timerDisplay').classList.remove('break-due');
+  document.getElementById('focusCard').classList.remove('break-flash');
+  addLog(`☕ Break taken at ${formatTime(seconds)}`);
+}
+
+function addLog(msg) {
+  const now = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  logs.unshift({ msg, time: now });
+  if (logs.length > 6) logs.pop();
+  document.getElementById('sessionLog').innerHTML = logs.map(l =>
+    `<div class="log-entry"><span>${l.msg}</span><span>${l.time}</span></div>`
+  ).join('');
+}
+
+updateTimerDisplay();
+</script>
+</body>
+</html>
